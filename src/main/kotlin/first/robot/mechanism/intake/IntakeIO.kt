@@ -1,8 +1,9 @@
 package first.robot.mechanism.intake
 
 import org.littletonrobotics.junction.AutoLog
-import org.wpilib.units.measure.Angle
+import org.littletonrobotics.junction.GenerateBlank
 
+@GenerateBlank
 interface IntakeIO {
     @AutoLog
     open class IntakeInputs {
@@ -61,9 +62,10 @@ interface IntakeIO {
 
     fun updateInputs(inputs: IntakeInputs) {}
 
-    fun setPivotVoltage(volts: Double) {}
+    fun setPivotAngle(angle: Double) {}
 
-    fun setPivotAngle(angle: Angle) {}
-
-    fun setRollerVoltage(volts: Double) {}
+    fun setRollerVoltage(
+        topVolts: Double,
+        sideVolts: Double,
+    ) {}
 }

@@ -6,7 +6,7 @@ import org.wpilib.command3.Mechanism
 
 class ElevatorSubsystem(
     private val io: ElevatorIO,
-) : Mechanism() {
+) : Mechanism {
     private val inputs: ElevatorIOInputsAutoLogged = ElevatorIOInputsAutoLogged()
 
     var elevatorTargetPosition: Double = 0.0
@@ -20,15 +20,13 @@ class ElevatorSubsystem(
         Logger.recordOutput("Elevator/Target Position", elevatorTargetPosition)
     }
 
-    fun moveElevator(m: Double): Command =
+    fun setElevatorPos(m: Double): Command =
         Command
             .requiring(
                 this,
             ).executing { coroutine ->
                 elevatorTargetPosition = m
-                while (true) {
-                    io.setPosition(m)
-                    coroutine.yield()
-                }
-            }.named("move elevator")
+                io.setPosition(elevatorTargetPosition)
+                coroutine.yield()
+            }.named("setElevatorPos to $elevatorTargetPosition")
 }

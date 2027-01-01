@@ -10,8 +10,8 @@ import first.robot.Constants.ElevatorConstants
 import org.wpilib.units.Units
 
 open class ElevatorIOHardware : ElevatorIO {
-    val leftMotor = TalonFX(ElevatorConstants.LEFT_ID, CANBus())
-    val rightMotor = TalonFX(ElevatorConstants.RIGHT_ID, CANBus())
+    val leftMotor = TalonFX(ElevatorConstants.TOP_ID, CANBus())
+    val rightMotor = TalonFX(ElevatorConstants.BOTTOM_ID, CANBus())
 
     val positionRequest = PositionVoltage(0.0)
 
@@ -101,7 +101,7 @@ open class ElevatorIOHardware : ElevatorIO {
                     StatorCurrentLimit = ElevatorConstants.TALON_STATOR_LIMIT
                 }
                 MotorOutput.apply {
-                    Inverted = ElevatorConstants.LEFT_INVERSION
+                    Inverted = ElevatorConstants.TOP_INVERSION
                     NeutralMode = ElevatorConstants.TALON_NEUTRAL_MODE
                 }
                 Feedback.apply {
@@ -116,7 +116,7 @@ open class ElevatorIOHardware : ElevatorIO {
                     StatorCurrentLimit = ElevatorConstants.TALON_STATOR_LIMIT
                 }
                 MotorOutput.apply {
-                    Inverted = ElevatorConstants.RIGHT_INVERSION
+                    Inverted = ElevatorConstants.BOTTOM_INVERSION
                     NeutralMode = ElevatorConstants.TALON_NEUTRAL_MODE
                 }
                 Feedback.apply {

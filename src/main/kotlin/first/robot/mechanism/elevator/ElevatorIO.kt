@@ -1,7 +1,9 @@
 package first.robot.mechanism.elevator
 
 import org.littletonrobotics.junction.AutoLog
+import org.littletonrobotics.junction.GenerateBlank
 
+@GenerateBlank
 interface ElevatorIO {
     @AutoLog
     open class ElevatorIOInputs {

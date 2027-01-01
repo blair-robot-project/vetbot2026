@@ -1,15 +1,25 @@
 package first.robot
 
 import first.robot.Constants.Mode
-import first.robot.Constants.VisionConstants
+import first.robot.mechanism.RobotActions
+import first.robot.mechanism.drive.DriveIO
+import first.robot.mechanism.drive.DriveIOHardware
+import first.robot.mechanism.drive.DriveIOSim
 import first.robot.mechanism.drive.DriveSubsystem
+import first.robot.mechanism.elevator.ElevatorIO
+import first.robot.mechanism.elevator.ElevatorIOBlank
+import first.robot.mechanism.elevator.ElevatorIOHardware
 import first.robot.mechanism.elevator.ElevatorIOSim
 import first.robot.mechanism.elevator.ElevatorSubsystem
-import first.robot.mechanism.vision.VisionIO
-import first.robot.mechanism.vision.VisionIOPhoton
-import first.robot.mechanism.vision.VisionIOPhotonSim
-import first.robot.mechanism.vision.VisionSubsystem
-import org.wpilib.command3.button.CommandNiDsXboxController
+import first.robot.mechanism.intake.IntakeIO
+import first.robot.mechanism.intake.IntakeIOHardware
+import first.robot.mechanism.intake.IntakeIOSim
+import first.robot.mechanism.intake.IntakeSubsystem
+import first.robot.mechanism.manip.ManipIO
+import first.robot.mechanism.manip.ManipIOHardware
+import first.robot.mechanism.manip.ManipIOSim
+import first.robot.mechanism.manip.ManipSubsystem
+import org.wpilib.command3.button.CommandXboxController
 import org.wpilib.math.geometry.Pose3d
 
 /**
@@ -18,59 +28,93 @@ import org.wpilib.math.geometry.Pose3d
  * periodic methods (other than the scheduler calls). Instead, the structure of the robot (including
  * subsystems, commands, and button mappings) should be declared here.
  */
-class RobotContainer {
-    val driveController: CommandNiDsXboxController = CommandNiDsXboxController(0)
+object RobotContainer {
+    val driveController = CommandXboxController(0)
 
-    // The container for the robot. Contains subsystems, OI devices, and commands.
-    val elevator: ElevatorSubsystem = ElevatorSubsystem(ElevatorIOSim())
-
-    val bindings = Bindings(this)
     val drive: DriveSubsystem =
-        DriveSubsystem()
-    val vision: VisionSubsystem =
-        when (Constants.CURRENT_MODE) {
-            Mode.REAL -> {
-                VisionSubsystem(
-                    drive::addVisionMeasurement,
-                    { false }, // replace with questNav.isActive when it is avliable,
-                    VisionIOPhoton(
-                        VisionConstants.CAMERA_ONE_NAME,
-                        VisionConstants.ROBOT_TO_CAMERA_ONE.minus(Pose3d.kZero),
-                    ),
-                    VisionIOPhoton(
-                        VisionConstants.CAMERA_TWO_NAME,
-                        VisionConstants.ROBOT_TO_CAMERA_TWO.minus(Pose3d.kZero),
-                    ),
-                )
-            }
+        DriveSubsystem(
+            when (Constants.CURRENT_MODE) {
+                Mode.REAL -> {
+                    DriveIOHardware(
+                        TunerConstants.DrivetrainConstants,
+                        arrayOf(
+                            TunerConstants.FrontLeft,
+                            TunerConstants.FrontRight,
+                            TunerConstants.BackLeft,
+                            TunerConstants.BackRight,
+                        ),
+                    )
+                }
 
-            Mode.SIM -> {
-                VisionSubsystem(
-                    drive::addVisionMeasurement,
-                    { false },
-                    VisionIOPhotonSim(
-                        "camera1",
-                        VisionConstants.ROBOT_TO_CAMERA_ONE,
-                        { drive.pose },
-                    ),
-                    VisionIOPhotonSim(
-                        "camera2",
-                        VisionConstants.ROBOT_TO_CAMERA_TWO,
-                        { drive.pose },
-                    ),
-                )
-            }
+                Mode.SIM -> {
+                    DriveIOSim(
+                        TunerConstants.DrivetrainConstants,
+                        arrayOf(
+                            TunerConstants.FrontLeft,
+                            TunerConstants.FrontRight,
+                            TunerConstants.BackLeft,
+                            TunerConstants.BackRight,
+                        ),
+                    )
+                }
 
-            Mode.REPLAY -> {
-                VisionSubsystem(
-                    drive::addVisionMeasurement,
-                    { false },
-                    object : VisionIO {},
-                    object : VisionIO {},
-                )
-            }
-        }
+                Mode.REPLAY -> {
+                    object : DriveIO {}
+                }
+            },
+        )
 
-    init {
-    }
+    val intake: IntakeSubsystem =
+        IntakeSubsystem(
+            when (Constants.CURRENT_MODE) {
+                Mode.REAL -> {
+                    IntakeIOHardware()
+                }
+
+                Mode.SIM -> {
+                    IntakeIOSim()
+                }
+
+                Mode.REPLAY -> {
+                    object : IntakeIO {}
+                }
+            },
+        )
+
+    val manip: ManipSubsystem =
+        ManipSubsystem(
+            when (Constants.CURRENT_MODE) {
+                Mode.REAL -> {
+                    ManipIOHardware()
+                }
+
+                Mode.SIM -> {
+                    ManipIOSim()
+                }
+
+                Mode.REPLAY -> {
+                    object : ManipIO {}
+                }
+            },
+        )
+
+    val elevator: ElevatorSubsystem =
+        ElevatorSubsystem(
+            when (Constants.CURRENT_MODE) {
+                Mode.REAL -> {
+                    ElevatorIOHardware()
+                }
+
+                Mode.SIM -> {
+                    ElevatorIOSim()
+                }
+
+                Mode.REPLAY -> {
+                    ElevatorIOBlank()
+                }
+            },
+        )
+    val actions = RobotActions(this)
+
+    val bindings: Bindings = Bindings(this, actions)
 }

@@ -1,6 +1,7 @@
 package first
 
 import first.robot.Robot
+import org.wpilib.framework.RobotBase
 import org.wpilib.framework.RobotBase.startRobot
 
 /**
@@ -17,6 +18,6 @@ object Main {
      */
     @JvmStatic
     fun main(args: Array<String>) {
-        startRobot(Robot::class.java)
+        RobotBase.startRobot { Robot() }
     }
 }

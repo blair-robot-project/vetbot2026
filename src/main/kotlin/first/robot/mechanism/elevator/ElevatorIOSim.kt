@@ -3,6 +3,7 @@ package first.robot.mechanism.elevator
 import com.ctre.phoenix6.sim.TalonFXSimState
 import first.robot.Constants
 import first.robot.Constants.ElevatorConstants
+import org.littletonrobotics.junction.Logger
 import org.wpilib.math.system.DCMotor
 import org.wpilib.simulation.ElevatorSim
 

@@ -1,20 +1,37 @@
 package first.robot.mechanism.intake
+
 import com.ctre.phoenix6.BaseStatusSignal
 import com.ctre.phoenix6.CANBus
+import com.ctre.phoenix6.configs.Slot0Configs
+import com.ctre.phoenix6.configs.TalonFXConfiguration
 import com.ctre.phoenix6.controls.PositionVoltage
 import com.ctre.phoenix6.controls.VoltageOut
 import com.ctre.phoenix6.hardware.ParentDevice
 import com.ctre.phoenix6.hardware.TalonFX
+import com.ctre.phoenix6.signals.GravityTypeValue
+import com.revrobotics.PersistMode
+import com.revrobotics.ResetMode
+import com.revrobotics.spark.SparkMax
+import com.revrobotics.spark.config.SparkBaseConfig
+import com.revrobotics.spark.config.SparkMaxConfig
+import first.robot.Constants.IntakeConstants
+import first.robot.Constants.ManipConstants
+import frc.team449.util.PhoenixUtil.tryUntilOk
+import org.wpilib.hardware.bus.CANPort
 import org.wpilib.units.Units
-import org.wpilib.units.measure.Angle
+import kotlin.math.PI
 
 open class IntakeIOHardware : IntakeIO {
-    val rightPivot = TalonFX(1, CANBus())
-    val leftPivot = TalonFX(2, CANBus())
-    val topRoller = TalonFX(3, CANBus())
-    val bottomRoller = TalonFX(4, CANBus())
+    val rightPivot = TalonFX(IntakeConstants.RIGHT_PIVOT_ID, CANBus())
+    val leftPivot = TalonFX(IntakeConstants.LEFT_PIVOT_ID, CANBus())
+    val topRoller = TalonFX(IntakeConstants.TOP_ROLLER_ID, CANBus())
+    val bottomRoller =
+        SparkMax(
+            CANPort.CAN_D0,
+            IntakeConstants.BOTTOM_ROLLER_ID,
+            IntakeConstants.BOTTOM_ROLLER_TYPE,
+        )
 
-    private val pivotVoltageRequest = VoltageOut(0.0)
     private val pivotPositionRequest = PositionVoltage(0.0)
     private val rollerVoltageRequest = VoltageOut(0.0)
 
@@ -38,11 +55,8 @@ open class IntakeIOHardware : IntakeIO {
     private val topRollerStator = topRoller.statorCurrent
     private val topRollerTemp = topRoller.deviceTemp
 
-    private val bottomRollerVoltage = bottomRoller.motorVoltage
-    private val bottomRollerVelocity = bottomRoller.velocity
-    private val bottomRollerSupply = bottomRoller.supplyCurrent
-    private val bottomRollerStator = bottomRoller.statorCurrent
-    private val bottomRollerTemp = bottomRoller.deviceTemp
+    private val bottomRollerVoltage: Double
+        get() = bottomRoller.appliedOutput.get() * bottomRoller.busVoltage.get()
 
     private val intakeSignals =
         arrayOf(
@@ -63,11 +77,6 @@ open class IntakeIOHardware : IntakeIO {
             topRollerSupply,
             topRollerStator,
             topRollerTemp,
-            bottomRollerVoltage,
-            bottomRollerVelocity,
-            bottomRollerSupply,
-            bottomRollerStator,
-            bottomRollerTemp,
         )
 
     private val rightPivotIsConnected: Boolean
@@ -99,19 +108,17 @@ open class IntakeIOHardware : IntakeIO {
                 topRollerStator,
             )
 
-    private val bottomRollerIsConnected: Boolean
-        get() =
-            BaseStatusSignal.isAllGood(
-                bottomRollerVoltage,
-                bottomRollerVelocity,
-                bottomRollerSupply,
-                bottomRollerStator,
-            )
-
     init {
-        // tryUntilOk(5) {rightPivot.configurator.apply( whatever the config is)} x4
+        tryUntilOk(5) { rightPivot.configurator.apply(rightPivotConfig) }
+        tryUntilOk(5) { leftPivot.configurator.apply(leftPivotConfig) }
+        tryUntilOk(5) { topRoller.configurator.apply(topRollerConfig) }
+        bottomRoller.configure(
+            bottomRollerConfig,
+            ResetMode.kResetSafeParameters,
+            PersistMode.kPersistParameters,
+        )
         BaseStatusSignal.setUpdateFrequencyForAll(50.0, *intakeSignals)
-        ParentDevice.optimizeBusUtilizationForAll(rightPivot, leftPivot, topRoller, bottomRoller)
+        ParentDevice.optimizeBusUtilizationForAll(rightPivot, leftPivot, topRoller)
     }
 
     override fun updateInputs(inputs: IntakeIO.IntakeInputs) {
@@ -140,25 +147,97 @@ open class IntakeIOHardware : IntakeIO {
         inputs.topRollerStatorCurrentAmps = topRollerStator.value.`in`(Units.Amps)
         inputs.topRollerTempCelsius = topRollerTemp.value.`in`(Units.Celsius)
 
-        inputs.bottomRollerConnected = bottomRollerIsConnected
-        inputs.bottomRollerAppliedVolts = bottomRollerVoltage.value.`in`(Units.Volts)
-        inputs.bottomRollerVelocityRadsPerSec = bottomRollerVelocity.value.`in`(Units.RadiansPerSecond)
-        inputs.bottomRollerSupplyCurrentAmps = bottomRollerSupply.value.`in`(Units.Amps)
-        inputs.bottomRollerStatorCurrentAmps = bottomRollerStator.value.`in`(Units.Amps)
-        inputs.bottomRollerTempCelsius = bottomRollerTemp.value.`in`(Units.Celsius)
+        inputs.bottomRollerVelocityRadsPerSec = bottomRoller.encoder.velocity.get()
+        inputs.bottomRollerSupplyCurrentAmps = bottomRoller.outputCurrent.get()
+        inputs.bottomRollerTempCelsius = bottomRoller.motorTemperature.get()
+        inputs.bottomRollerAppliedVolts = bottomRollerVoltage
     }
 
-    override fun setPivotVoltage(volts: Double) {
-        rightPivot.setControl(pivotVoltageRequest.withOutput(volts))
-        leftPivot.setControl(pivotVoltageRequest.withOutput(volts))
+    override fun setPivotAngle(angle: Double) {
+        val request = pivotPositionRequest.withPosition(angle / (2.0 * PI))
+        rightPivot.setControl(request)
+        leftPivot.setControl(request)
     }
 
-    override fun setPivotAngle(angle: Angle) {
-        rightPivot.setControl(pivotPositionRequest.withPosition(angle))
+    override fun setRollerVoltage(
+        topVolts: Double,
+        sideVolts: Double,
+    ) {
+        topRoller.setControl(rollerVoltageRequest.withOutput(topVolts))
+        bottomRoller.setVoltage(sideVolts)
     }
 
-    override fun setRollerVoltage(volts: Double) {
-        topRoller.setControl(rollerVoltageRequest.withOutput(volts))
-        bottomRoller.setControl(rollerVoltageRequest.withOutput(volts))
+    companion object {
+        val rightPivotConfig =
+            TalonFXConfiguration().apply {
+                CurrentLimits.apply {
+                    SupplyCurrentLimit = IntakeConstants.PIVOT_SUPPLY_LIMIT
+                    StatorCurrentLimit = IntakeConstants.PIVOT_STATOR_LIMIT
+                }
+
+                MotorOutput.apply {
+                    NeutralMode = IntakeConstants.RIGHT_PIVOT_NEUTRAL_MODE
+                    Inverted = IntakeConstants.RIGHT_PIVOT_INVERSION
+                }
+
+                Feedback.SensorToMechanismRatio = IntakeConstants.PIVOT_SENSOR_MECH_RATIO
+
+                Slot0 =
+                    Slot0Configs().apply {
+                        kP = IntakeConstants.KP
+                        kI = IntakeConstants.KI
+                        kD = IntakeConstants.KD
+                        kV = IntakeConstants.KV
+                        kG = IntakeConstants.KG
+                        GravityType = GravityTypeValue.Arm_Cosine
+                    }
+            }
+
+        val leftPivotConfig =
+            TalonFXConfiguration().apply {
+                CurrentLimits.apply {
+                    SupplyCurrentLimit = IntakeConstants.PIVOT_SUPPLY_LIMIT
+                    StatorCurrentLimit = IntakeConstants.PIVOT_STATOR_LIMIT
+                }
+
+                MotorOutput.apply {
+                    NeutralMode = IntakeConstants.LEFT_PIVOT_NEUTRAL_MODE
+                    Inverted = IntakeConstants.LEFT_PIVOT_INVERSION
+                }
+
+                Feedback.SensorToMechanismRatio = IntakeConstants.PIVOT_SENSOR_MECH_RATIO
+
+                Slot0 =
+                    Slot0Configs().apply {
+                        kP = IntakeConstants.KP
+                        kI = IntakeConstants.KI
+                        kD = IntakeConstants.KD
+                        kV = IntakeConstants.KV
+                        kG = IntakeConstants.KG
+                        GravityType = GravityTypeValue.Arm_Cosine
+                    }
+            }
+
+        val topRollerConfig =
+            TalonFXConfiguration().apply {
+                CurrentLimits.apply {
+                    SupplyCurrentLimit = IntakeConstants.ROLLER_SUPPLY_LIMIT
+                    StatorCurrentLimit = IntakeConstants.ROLLER_STATOR_LIMIT
+                }
+
+                MotorOutput.apply {
+                    NeutralMode = IntakeConstants.TOP_ROLLER_NEUTRAL_MODE
+                    Inverted = IntakeConstants.TOP_ROLLER_INVERSION
+                }
+
+                Feedback.SensorToMechanismRatio = IntakeConstants.TOP_ROLLER_SENSOR_MECH_RATIO
+            }
+
+        val bottomRollerConfig =
+            SparkMaxConfig().apply {
+                inverted(IntakeConstants.BOTTOM_ROLLER_INVERSION)
+                idleMode(SparkBaseConfig.IdleMode.kBrake)
+                smartCurrentLimit(IntakeConstants.BOTTOM_ROLLER_SUPPLY_LIMIT)
+            }
     }
 }

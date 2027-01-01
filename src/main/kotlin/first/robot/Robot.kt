@@ -1,100 +1,130 @@
 package first.robot
-
+import first.robot.RobotContainer.drive
+import org.littletonrobotics.junction.AutoLogOutput
 import org.littletonrobotics.junction.LoggedRobot
 import org.littletonrobotics.junction.Logger
 import org.littletonrobotics.junction.networktables.NT4Publisher
-import org.wpilib.command3.Command
 import org.wpilib.command3.Scheduler
 import org.wpilib.driverstation.DriverStation
-import org.wpilib.networktables.NetworkTableInstance
-import org.wpilib.networktables.ProtobufPublisher
+import org.wpilib.math.geometry.Pose3d
+import org.wpilib.math.geometry.Rotation3d
 import org.wpilib.system.DataLogManager
 
-/**
- * The methods in this class are called automatically corresponding to each mode, as described in
- * the TimedRobot documentation. If you change the name of this class or the package after creating
- * this project, you must also update the Main.java file in the project.
- */
 class Robot : LoggedRobot() {
-    private var autonomousCommand: Command? = null
+    private val robotContainer = RobotContainer
 
-    // Instantiate our RobotContainer.  This will perform all our button bindings, and put our
-    // autonomous chooser on the dashboard.
-    private val robotContainer: RobotContainer = RobotContainer()
-
-    private val schedulerPub: ProtobufPublisher<Scheduler> =
-        NetworkTableInstance
-            .getDefault()
-            .getProtobufTopic("/Scheduler", Scheduler.proto)
-            .publish()
+    @AutoLogOutput
+    private val scheduler = Scheduler.getDefault()
 
     init {
-
-        // Start recording to data log
         DataLogManager.start()
-
-        // Record DS control and joystick data.
-        // Change to `false` to not record joystick data.
         DriverStation.startDataLog(DataLogManager.getLog(), true)
+
         Logger.addDataReceiver(NT4Publisher())
         Logger.start()
+
         robotContainer.bindings.bindControls()
     }
 
-    /**
-     * This function is called every 20 ms, no matter the mode. Use this for items like diagnostics
-     * that you want ran during disabled, autonomous, teleoperated and test.
-     *
-     *
-     * This runs after the mode specific periodic functions, but before LiveWindow and
-     * SmartDashboard integrated updating.
-     */
-    override fun robotPeriodic() {
-        // Runs the Scheduler.  This is responsible for polling buttons, adding newly-scheduled
-        // commands, running already-scheduled commands, removing finished or interrupted commands,
-        // and running subsystem periodic() methods.  This must be called from the robot's periodic
-        // block in order for anything in the Command-based framework to work.
-        robotContainer.elevator.periodic()
-
-        robotContainer.vision.periodic()
-        Scheduler.getDefault().run()
-        schedulerPub.set(Scheduler.getDefault())
+    override fun startCompetition() {
+        super.startCompetition()
     }
 
-    /** This function is called once each time the robot enters Disabled mode.  */
-    override fun disabledInit() {}
+    override fun teleopStart() {
+        robotContainer.drive.defaultCommand =
+            drive.swerveRequestCommand(
+                robotContainer.drive,
+                { -robotContainer.driveController.leftY },
+                { -robotContainer.driveController.leftX },
+                { -robotContainer.driveController.rightX },
+            )
+    }
+
+    override fun robotPeriodic() {
+        robotContainer.elevator.periodic()
+        robotContainer.intake.periodic()
+        robotContainer.manip.periodic()
+        robotContainer.drive.periodic()
+        logComponents()
+        scheduler.run()
+    }
+
+    override fun enabledPeriodic() {}
+
+    override fun driverStationConnected() {}
+
+    override fun autonomousStart() {}
+
+    override fun autonomousPeriodic() {}
+
+    override fun autonomousEnd() {}
+
+    override fun teleopPeriodic() {}
+
+    override fun teleopEnd() {}
+
+    override fun disabledStart() {}
 
     override fun disabledPeriodic() {}
 
-    /** This autonomous runs the autonomous command selected by your [RobotContainer] class.  */
-    override fun autonomousInit() {
-        // schedule the autonomous command (example)
-        if (autonomousCommand != null) {
-            Scheduler.getDefault().schedule(autonomousCommand)
-        }
+    override fun disabledEnd() {}
+
+    fun logComponents() {
+        val intakePivotAngle = robotContainer.intake.pivotAngleRads
+        val elevatorPos = robotContainer.elevator.elevatorPos
+        val manipPivotAngle = -(robotContainer.manip.wristPivotAngle / (Math.PI * 2))
+        Logger.recordOutput(
+            "FinalComponentsPoses",
+            // Manip to Elevator Piece
+            Pose3d(
+                -0.125 - 0.015,
+                0.0,
+                0.735 + 0.235 + elevatorPos,
+                Rotation3d.ZERO,
+            ),
+            // Manip Pivot Point
+            Pose3d(
+                0.140 - 0.010,
+                0.0,
+                0.800 + 0.275 + elevatorPos,
+                Rotation3d(
+                    0.0,
+                    manipPivotAngle + 1.194,
+                    0.0,
+                ),
+            ),
+            // Stage 2 of Elevator
+            Pose3d(
+                -0.123,
+                0.0,
+                -0.140 + 0.235 + elevatorPos,
+                Rotation3d.ZERO,
+            ),
+            // Stage 1 of Elevator
+            Pose3d(
+                -0.123,
+                0.0,
+                0.065,
+                Rotation3d.ZERO,
+            ),
+            // Drivetrain to Intake
+            Pose3d(
+                0.054,
+                0.0,
+                0.044,
+                Rotation3d.ZERO,
+            ),
+            // Intake Pivot
+            Pose3d(
+                0.287808,
+                0.0,
+                0.291,
+                Rotation3d(
+                    0.0,
+                    -intakePivotAngle + 0.652,
+                    0.0,
+                ),
+            ),
+        )
     }
-
-    /** This function is called periodically during autonomous.  */
-    override fun autonomousPeriodic() {}
-
-    override fun teleopInit() {
-        // This makes sure that the autonomous stops running when
-        // teleop starts running. If you want the autonomous to
-        // continue until interrupted by another command, remove
-        // this line or comment it out.
-        if (autonomousCommand != null) {
-            Scheduler.getDefault().cancel(autonomousCommand)
-        }
-    }
-
-    /** This function is called periodically during operator control.  */
-    override fun teleopPeriodic() {}
-
-    override fun utilityInit() {
-        // Cancels all running commands at the start of utility mode.
-        Scheduler.getDefault().cancelAll()
-    }
-
-    /** This function is called periodically during utility mode.  */
-    override fun utilityPeriodic() {}
 }
