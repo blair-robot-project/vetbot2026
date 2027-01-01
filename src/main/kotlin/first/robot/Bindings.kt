@@ -20,9 +20,6 @@ class Bindings(
                 abs(driver.rightX) > Constants.DriveConstants.INTERRUPT_DEADBAND
         }.debounce(Seconds.of(0.1))
 
-    fun setDefaultCommands() {
-    }
-
     fun bindControls() {
         driver
             .dpadRight()
@@ -46,24 +43,24 @@ class Bindings(
             .onFalse(actions.retractIntake())
 
         driver
-            .b()
+            .leftBumper()
             .onTrue(actions.stow())
 
         driver
-            .a()
+            .rightTrigger()
             .onTrue(actions.outtakeCarrot())
 
         driver.dpadDown().onTrue(
             actions.safeManip(),
         )
 
-//        driver
-//            .a()
-//            .onTrue(actions.scoreOnPantry(PantryLevel.L1))
+        driver
+            .a()
+            .onTrue(actions.scoreOnPantry(PantryLevel.L1))
 
-//        driver
-//            .b()
-//            .onTrue(actions.scoreOnPantry(PantryLevel.L2))
+        driver
+            .b()
+            .onTrue(actions.scoreOnPantry(PantryLevel.L2))
 
         driver
             .y()
